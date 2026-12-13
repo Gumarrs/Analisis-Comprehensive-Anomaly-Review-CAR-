@@ -262,6 +262,11 @@
           issueCell(a.issue)]; } }
     ];
     state.tabs = tabs;
+    tabs.forEach(function(t){
+      var c = TAB_CFG[t.label];
+      t.cfg = c;
+      t.f = { sort: c.sorts[0][0], dir: 'all', from: '', to: '', rp: '', hide: false };
+    });
 
     var total = tabs.reduce(function(s, t){ return s + t.rows.length; }, 0);
     $('totalFindings').innerHTML = total
@@ -294,14 +299,19 @@
           t.head.map(function(h){ return '<th>' + esc(h) + '</th>'; }).join('') +
           '<th class="c">Cek</th></tr></thead><tbody>' +
           (t.view || t.rows).map(function(a){
-            return '<tr>' + t.row(a).join('') + '<td class="c"><input type="checkbox" onchange="this.closest(\'tr\').classList.toggle(\'done\', this.checked)"></td></tr>';
-          }).join('') + '</tbody></table></div>';
+            return '<tr' + rowAttr(t.cfg.meta(a)) + '>' + t.row(a).join('') + '<td class="c"><input type="checkbox" onchange="this.closest(\'tr\').classList.toggle(\'done\', this.checked); filterTable()"></td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<div class="nomatch" style="display:none">Tidak ada temuan yang cocok dengan filter.</div>';
       }
       return html + '</div>';
     }).join('');
 
     $('searchInput').value = '';
     $('resultWrap').style.display = '';
+    state.active = firstWith;
+    tabs.forEach(function(t, i){ applySort(i); });
+    renderToolbar(firstWith);
+    filterTable();
   }
 
   function stat(label, value, cls, color){
@@ -309,19 +319,128 @@
       '</div><div class="v ' + cls + '">' + esc(value) + '</div></div>';
   }
 
+  /* ---------- Filter, urutan & pencarian hasil ---------- */
+  // d = tanggal, rp = nilai Rp, o = 1 lebih pakai / 0 kurang pakai, n = nama, c = jumlah temuan
+  var SORT_D = ['d', 'Tanggal'], SORT_N = ['n', 'Nama item'];
+  var TAB_CFG = {
+    'Daily SO':       { sorts: [SORT_D, ['c', 'Temuan terbanyak'], SORT_N],
+                        meta: function(g){ return { d: g.dates, n: g.item, c: g.lines.length }; } },
+    'Variance Usage': { date: true, dir: true, rp: true, sorts: [['rp', 'Rp terbesar'], SORT_D, SORT_N],
+                        meta: function(a){ return { d: [a.date], n: a.item, rp: a.lossRp || 0, o: a.isOveruse ? 1 : 0 }; } },
+    'Penyusutan':     { date: true, sorts: [SORT_D, SORT_N],
+                        meta: function(a){ return { d: [a.date], n: a.item }; } },
+    'In, TITO':       { date: true, sorts: [SORT_D, SORT_N],
+                        meta: function(a){ return { d: [a.date], n: a.item }; } },
+    'Cost Drivers':   { sorts: [SORT_N], meta: function(a){ return { n: a.item }; } },
+    'Process Mgmt':   { sorts: [SORT_N], meta: function(a){ return { n: a.process }; } }
+  };
+  function rowAttr(m){
+    var o = '';
+    if (m.d) o += ' data-d="' + m.d.join(',') + '"';
+    if (m.rp !== undefined) o += ' data-rp="' + m.rp + '"';
+    if (m.o !== undefined) o += ' data-o="' + m.o + '"';
+    if (m.c !== undefined) o += ' data-c="' + m.c + '"';
+    return o + ' data-n="' + esc(String(m.n || '').toLowerCase()) + '"';
+  }
+
   function openTab(i){
+    state.active = i;
     document.querySelectorAll('.cat').forEach(function(b, k){ b.classList.toggle('active', k === i); });
     document.querySelectorAll('#tabPanels .panel').forEach(function(p, k){ p.classList.toggle('active', k === i); });
+    renderToolbar(i);
     filterTable();
+  }
+
+  function renderToolbar(i){
+    var t = state.tabs[i], c = t.cfg, f = t.f;
+    if (!t.rows.length){ $('toolbar').innerHTML = ''; return; }
+    var h = '<div class="toolbar">';
+    h += '<label class="tf">Urutkan<select onchange="setF(\'sort\', this.value)">' +
+      c.sorts.map(function(s){ return '<option value="' + s[0] + '"' + (f.sort === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>';
+    if (c.dir){
+      h += '<label class="tf">Arah<select onchange="setF(\'dir\', this.value)">' +
+        [['all', 'Semua'], ['over', 'Lebih pakai'], ['under', 'Kurang pakai']].map(function(o){
+          return '<option value="' + o[0] + '"' + (f.dir === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+    }
+    if (c.date){
+      h += '<div class="tf">Tanggal<span class="rng"><input type="number" min="1" max="31" placeholder="dari" value="' + esc(f.from) + '" oninput="setF(\'from\', this.value)">' +
+        '<span>–</span><input type="number" min="1" max="31" placeholder="s/d" value="' + esc(f.to) + '" oninput="setF(\'to\', this.value)"></span></div>';
+    }
+    if (c.rp){
+      h += '<label class="tf">Rp minimum<input type="number" min="0" step="10000" placeholder="0" value="' + esc(f.rp) + '" oninput="setF(\'rp\', this.value)"></label>';
+    }
+    h += '<label class="check small"><input type="checkbox"' + (f.hide ? ' checked' : '') + ' onchange="setF(\'hide\', this.checked)"> Sembunyikan yang sudah dicek</label>';
+    h += '<span class="tf-sp"></span><span class="muted small" id="fCount"></span>' +
+      '<button class="btn ghost sm" onclick="resetF()">Reset</button></div>';
+    $('toolbar').innerHTML = h;
+  }
+
+  function setF(key, val){
+    var t = state.tabs[state.active];
+    t.f[key] = val;
+    if (key === 'sort') applySort(state.active);
+    filterTable();
+  }
+  function resetF(){
+    var t = state.tabs[state.active];
+    t.f = { sort: t.cfg.sorts[0][0], dir: 'all', from: '', to: '', rp: '', hide: false };
+    applySort(state.active);
+    renderToolbar(state.active);
+    filterTable();
+  }
+
+  function applySort(i){
+    var t = state.tabs[i];
+    var panel = document.querySelectorAll('#tabPanels .panel')[i];
+    var body = panel ? panel.querySelector('tbody') : null;
+    if (!body) return;
+    var key = t.f.sort;
+    var rows = Array.prototype.slice.call(body.children);
+    function minD(tr){ var d = (tr.getAttribute('data-d') || '99').split(',').map(Number); return Math.min.apply(null, d); }
+    function nm(tr){ return tr.getAttribute('data-n') || ''; }
+    rows.sort(function(x, y){
+      var r = 0;
+      if (key === 'rp') r = (parseFloat(y.getAttribute('data-rp')) || 0) - (parseFloat(x.getAttribute('data-rp')) || 0);
+      else if (key === 'c') r = (parseInt(y.getAttribute('data-c'), 10) || 0) - (parseInt(x.getAttribute('data-c'), 10) || 0);
+      else if (key === 'd') r = minD(x) - minD(y);
+      return r || nm(x).localeCompare(nm(y)) || minD(x) - minD(y);
+    });
+    rows.forEach(function(tr){ body.appendChild(tr); });
   }
 
   function filterTable(){
     var q = $('searchInput').value.toLowerCase();
     var panel = document.querySelector('#tabPanels .panel.active');
-    if (!panel) return;
+    var t = state.tabs[state.active];
+    if (!panel || !t) return;
+    var f = t.f;
+    var from = parseInt(f.from, 10), to = parseInt(f.to, 10);
+    var minRp = parseFloat(f.rp) || 0;
+    var hasFrom = !isNaN(from), hasTo = !isNaN(to);
+    var shown = 0, all = 0;
+
     panel.querySelectorAll('tbody tr').forEach(function(tr){
-      tr.style.display = tr.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none';
+      all++;
+      var ok = tr.textContent.toLowerCase().indexOf(q) > -1;
+      if (ok && t.cfg.dir && f.dir !== 'all') ok = tr.getAttribute('data-o') === (f.dir === 'over' ? '1' : '0');
+      if (ok && t.cfg.rp && minRp > 0) ok = (parseFloat(tr.getAttribute('data-rp')) || 0) >= minRp;
+      if (ok && t.cfg.date && (hasFrom || hasTo)){
+        ok = (tr.getAttribute('data-d') || '').split(',').some(function(x){
+          var d = parseInt(x, 10);
+          return (!hasFrom || d >= from) && (!hasTo || d <= to);
+        });
+      }
+      if (ok && f.hide && tr.classList.contains('done')) ok = false;
+      tr.style.display = ok ? '' : 'none';
+      if (ok) shown++;
     });
+
+    var cnt = $('fCount');
+    if (cnt) cnt.textContent = 'Menampilkan ' + shown + ' dari ' + all;
+    var nm = panel.querySelector('.nomatch');
+    if (nm) nm.style.display = (all && !shown) ? '' : 'none';
+    var tw = panel.querySelector('.table-wrap');
+    if (tw) tw.style.display = (all && !shown) ? 'none' : '';
   }
 
   /* ---------- Critical Finding ---------- */
