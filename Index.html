@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <base target="_top">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <?!= include('Stylesheet'); ?>
+  </head>
+  <body>
+
+    <!-- HERO -->
+    <header class="hero">
+      <div class="hero-inner">
+        <div class="brand">
+          
+          <div>
+            <div class="brand-t">Checker Anomali</div>
+            <div class="brand-s">Monitoring data harian store</div>
+          </div>
+        </div>
+        <nav class="seg">
+          <button class="seg-btn active" id="btnAnomaly" onclick="switchPage('anomalyPage')">🔍 Anomaly Checker</button>
+          <button class="seg-btn" id="btnCritical" onclick="switchPage('criticalPage')">🚨 Critical Finding</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+
+      <!-- FILTER PERIODE (dipakai kedua halaman) -->
+      <section class="card filter">
+        <div class="field">
+          <label for="yearSelect">📅 Tahun</label>
+          <select id="yearSelect" onchange="onYearChange()"><option>Memuat…</option></select>
+        </div>
+        <div class="field">
+          <label for="monthSelect">🗓️ Bulan</label>
+          <select id="monthSelect" onchange="onMonthChange()"></select>
+        </div>
+        <button class="icon-btn" title="Muat ulang folder dari Drive" onclick="reloadDrive()">↻</button>
+        <div class="meta" id="metaChip"></div>
+      </section>
+
+      <!-- ANOMALY CHECKER -->
+      <section id="anomalyPage" class="page active">
+        <div class="card controls">
+          <div class="field grow">
+            <label for="storeSelect">🏪 Store</label>
+            <select id="storeSelect" onchange="toggleManualInput()"><option value="">Pilih bulan dulu…</option></select>
+          </div>
+          <div class="field grow" id="manualWrap" style="display:none">
+            <label for="sheetUrl">🔗 Link spreadsheet</label>
+            <input type="text" id="sheetUrl" placeholder="Paste link spreadsheet…" autocomplete="off">
+          </div>
+          <button class="btn primary" id="btnCheck" onclick="runCheck()">Cek Anomali</button>
+        </div>
+        <div id="storeHint"></div>
+        <div id="status"></div>
+
+        <div id="resultWrap" style="display:none">
+          <div class="result-head">
+            <div>
+              <div class="eyebrow" id="resultPeriod"></div>
+              <h2 id="storeTitle"></h2>
+              <div class="muted" id="totalFindings"></div>
+            </div>
+            <input type="search" id="searchInput" oninput="filterTable()" placeholder="🔍 Cari item…">
+          </div>
+          <div class="cats" id="cats"></div>
+          <div id="tabPanels"></div>
+        </div>
+      </section>
+
+      <!-- CRITICAL FINDING -->
+      <section id="criticalPage" class="page">
+        <div class="card controls">
+          <div class="field">
+            <label for="targetDate">📌 Tanggal</label>
+            <input type="number" id="targetDate" min="1" max="31" placeholder="Contoh: 28">
+          </div>
+          <div class="grow muted small hint-text">
+            Mengecek <b>semua store</b> pada bulan terpilih: Daily SO, Kitchen Supplies, In/TITO, Waste, dan Process.
+          </div>
+          <button class="btn danger" id="btnRunCritical" onclick="runCriticalCheck()">Mulai Pengecekan</button>
+        </div>
+        <div id="criticalStatus"></div>
+        <div id="criticalResults"></div>
+      </section>
+
+    </main>
+
+    <div id="toast" class="toast"></div>
+    <?!= include('JavaScript'); ?>
+  </body>
+</html>
