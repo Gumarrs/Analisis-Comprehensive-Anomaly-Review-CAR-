@@ -204,33 +204,59 @@
   }
   function dateCell(d){ return '<td class="date"><span class="pill">Tgl ' + esc(d) + '</span></td>'; }
 
+  // Kelompokkan temuan Daily SO per item (tanggal digabung)
+  function groupSO(rows){
+    var order = [], map = {};
+    rows.forEach(function(a){
+      var k = String(a.item);
+      if (!map[k]){ map[k] = { item: a.item, dates: [], lines: [] }; order.push(k); }
+      var g = map[k];
+      if (g.dates.indexOf(a.date) === -1) g.dates.push(a.date);
+      g.lines.push({ date: a.date, area: a.area, issue: a.issue });
+    });
+    return order.map(function(k){
+      var g = map[k];
+      g.dates.sort(function(x, y){ return x - y; });
+      g.lines.sort(function(x, y){ return x.date - y.date; });
+      return g;
+    });
+  }
+  function newArrivalNote(list){
+    if (!list || !list.length) return '';
+    return '<div class="note"><b>Barang baru datang (utuh)</b> — dicatat, bukan temuan: ' +
+      list.map(function(n){ return esc(n.item) + ' (Tgl ' + n.dates.join(', ') + ')'; }).join('; ') + '</div>';
+  }
+
   function renderResults(res){
     $('storeTitle').textContent = res.storeName || '';
     $('resultPeriod').textContent = '📍 ' + periodText();
 
     var tabs = [
-      { label:'Daily SO', ic:'📦', c:'#6366f1', bg:'#eef0ff', rows: res.anomaliesSO || [],
-        head:['Tanggal','Nama Item','Letak','Ketidaksesuaian'],
-        row:function(a){ return [dateCell(a.date), '<td class="item">' + esc(a.item) + '</td>',
-          '<td><span class="tag">' + esc(a.area) + '</span></td>', issueCell(a.issue)]; } },
-      { label:'Variance Usage', ic:'📊', c:'#f59e0b', bg:'#fff7e0', rows: res.anomaliesVar || [], summary: res.varianceSummaryRp,
+      { label:'Daily SO', ic:'📦', c:'#2563eb', bg:'#eff6ff', rows: res.anomaliesSO || [], view: groupSO(res.anomaliesSO || []),
+        head:['Nama Item','Tanggal','Ketidaksesuaian'],
+        row:function(g){ return ['<td class="item">' + esc(g.item) + '</td>',
+          '<td class="dates">' + g.dates.map(function(d){ return '<span class="pill">' + esc(d) + '</span>'; }).join('') + '</td>',
+          '<td class="issue">' + g.lines.map(function(l){
+            return '<div class="iline"><b>Tgl ' + esc(l.date) + '</b><span class="tag">' + esc(l.area) + '</span>' + typeChip(l.issue) + esc(l.issue) + '</div>';
+          }).join('') + '</td>']; } },
+      { label:'Variance Usage', ic:'📊', c:'#d97706', bg:'#fffbeb', rows: res.anomaliesVar || [], summary: res.varianceSummaryRp,
         head:['Tanggal','Nama Item','Selisih & Konversi','Analisa Penyebab'],
         row:function(a){ var c = twoCols(a, KEYS.sel, KEYS.why);
           return [dateCell(a.date), '<td class="item">' + esc(a.item || a.name) + '</td>',
             '<td>' + (c[0] || '') + '</td>', issueCell(c[1])]; } },
-      { label:'Penyusutan', ic:'📉', c:'#e11d48', bg:'#fff1f2', rows: res.anomaliesPen || [],
+      { label:'Penyusutan', ic:'📉', c:'#dc2626', bg:'#fef2f2', rows: res.anomaliesPen || [], note: newArrivalNote(res.newArrivalsPen),
         head:['Tanggal','Nama Item','System vs Actual','Ketidaksesuaian'],
         row:function(a){ var c = twoCols(a, KEYS.sel, ['issue']);
           return [dateCell(a.date), '<td class="item">' + esc(a.item || a.name) + '</td>',
             '<td>' + (c[0] || '') + '</td>', issueCell(c[1])]; } },
-      { label:'In, TITO', ic:'🚚', c:'#0284c7', bg:'#e8f6fe', rows: res.anomaliesInTito || [],
+      { label:'In, TITO', ic:'🚚', c:'#0891b2', bg:'#ecfeff', rows: res.anomaliesInTito || [],
         head:['Tanggal','Nama Item','Kategori','Ketidaksesuaian'],
         row:function(a){ return [dateCell(a.date), '<td class="item">' + esc(a.item) + '</td>',
           '<td><span class="tag">' + esc(a.kategori) + '</span></td>', issueCell(a.issue)]; } },
-      { label:'Cost Drivers', ic:'💰', c:'#059669', bg:'#e8faf2', rows: res.anomaliesCD || [],
+      { label:'Cost Drivers', ic:'💰', c:'#059669', bg:'#ecfdf5', rows: res.anomaliesCD || [],
         head:['Nama Item','Ketidaksesuaian (Analisa Minus)'],
         row:function(a){ return ['<td class="item">' + esc(a.item) + '</td>', issueCell(a.issue, false)]; } },
-      { label:'Process Mgmt', ic:'🧪', c:'#9333ea', bg:'#f5ecfe', rows: res.anomaliesPM || [],
+      { label:'Process Mgmt', ic:'🧪', c:'#7c3aed', bg:'#f5f3ff', rows: res.anomaliesPM || [],
         head:['Kategori Proses','Bahan Baku','Ketidaksesuaian'],
         row:function(a){ return ['<td class="item">' + esc(a.process) + '</td>', '<td>' + esc(a.item) + '</td>',
           issueCell(a.issue)]; } }
@@ -239,7 +265,7 @@
 
     var total = tabs.reduce(function(s, t){ return s + t.rows.length; }, 0);
     $('totalFindings').innerHTML = total
-      ? '<b style="color:#e11d48">' + total + ' temuan</b> perlu dicek di ' + tabs.filter(function(t){ return t.rows.length; }).length + ' kategori'
+      ? '<b style="color:#dc2626">' + total + ' temuan</b> perlu dicek di ' + tabs.filter(function(t){ return t.rows.length; }).length + ' kategori'
       : '<b style="color:#059669">Semua bersih</b> — tidak ada temuan.';
 
     // Tab kategori (kartu)
@@ -256,17 +282,18 @@
       var html = '<div class="panel' + (i === firstWith ? ' active' : '') + '" style="--c:' + t.c + ';--cbg:' + t.bg + '">';
       if (t.summary){
         html += '<div class="stats">' +
-          stat('Overuse', t.summary.overuseRp, 'bad', '#e11d48') +
-          stat('Underuse', t.summary.underuseRp, '', '#f59e0b') +
-          stat('Total Selisih', t.summary.totalRp, '', '#6366f1') + '</div>';
+          stat('Overuse', t.summary.overuseRp, 'bad', '#dc2626') +
+          stat('Underuse', t.summary.underuseRp, '', '#d97706') +
+          stat('Total Selisih', t.summary.totalRp, '', '#2563eb') + '</div>';
       }
+      if (t.note) html += t.note;
       if (!t.rows.length){
         html += '<div class="empty">✓ Tidak ada anomali<small>' + esc(t.label) + ' sudah sesuai aturan.</small></div>';
       } else {
         html += '<div class="table-wrap"><table><thead><tr>' +
           t.head.map(function(h){ return '<th>' + esc(h) + '</th>'; }).join('') +
           '<th class="c">Cek</th></tr></thead><tbody>' +
-          t.rows.map(function(a){
+          (t.view || t.rows).map(function(a){
             return '<tr>' + t.row(a).join('') + '<td class="c"><input type="checkbox" onchange="this.closest(\'tr\').classList.toggle(\'done\', this.checked)"></td></tr>';
           }).join('') + '</tbody></table></div>';
       }
@@ -278,7 +305,7 @@
   }
 
   function stat(label, value, cls, color){
-    return '<div class="card stat" style="--sc:' + (color || '#6366f1') + '"><div class="muted small">' + esc(label) +
+    return '<div class="card stat" style="--sc:' + (color || '#2563eb') + '"><div class="muted small">' + esc(label) +
       '</div><div class="v ' + cls + '">' + esc(value) + '</div></div>';
   }
 
@@ -376,37 +403,25 @@ function renderCritical(results, date){
     var mm = String(now.getMinutes()).padStart(2, '0');
     var waktuEksekusi = hh + ':' + mm + ' WIB';
 
-    // Susun template pesan WhatsApp
-    var waLines = [
-      'Selamat Siang kak, berikut store yang belum input aspek data analyst ya:',
-      'terupdate pukul : ' + waktuEksekusi,
-      'Berikut item nya',
-      ''
-    ];
-    if (bad.length) {
-      bad.forEach(function(r, idx){
-        waLines.push((idx + 1) + '. ' + r.store + ' : ' + r.res.missing.length + ' : ' + r.res.missing.join(', '));
-      });
-    } else {
-      waLines.push('Semua store sudah input lengkap.');
-    }
-    var waUrl = 'https://wa.me/6289656676683?text=' + encodeURIComponent(waLines.join('\n'));
+    state.crit = { bad: bad, date: date, time: waktuEksekusi };
 
     var html = '<div class="kpis">' +
-      stat('Tanggal dicek', 'Tgl ' + date + ' · ' + periodText(), '', '#6366f1') +
-      stat('Ada yang bolong', bad.length + ' store', bad.length ? 'bad' : 'ok', '#e11d48') +
+      stat('Tanggal dicek', 'Tgl ' + date + ' · ' + periodText(), '', '#2563eb') +
+      stat('Ada yang bolong', bad.length + ' store', bad.length ? 'bad' : 'ok', '#dc2626') +
       stat('Input lengkap', ok.length + ' store', 'ok', '#059669') +
       (err.length ? stat('Gagal dibaca', err.length + ' store', '', '#d97706') : '') + '</div>';
 
-    html += '<div class="head-row"><div class="section-title" style="--c:#e11d48"><span class="dotc"></span>Perlu ditindaklanjuti</div>' +
+    html += '<div class="head-row"><div class="section-title" style="--c:#dc2626"><span class="dotc"></span>Perlu ditindaklanjuti</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<button class="btn ghost" onclick="copyReport()">📋 Salin laporan</button>' +
-      '<a class="btn wa" href="' + waUrl + '" target="_blank" rel="noopener noreferrer">💬 Teruskan ke WhatsApp</a>' +
+      '<button class="btn wa" id="btnWA" onclick="sendWA()">💬 Teruskan ke WhatsApp</button>' +
       '</div></div>';
 
     if (bad.length){
-      html += '<div class="grid">' + bad.map(function(r){
-        return '<div class="card store-card bad"><div class="name"><span>' + esc(r.store) + '</span><span class="cnt">' + r.res.missing.length + ' bolong</span></div>' +
+      html += '<div class="selbar"><label class="check"><input type="checkbox" id="waAll" checked onchange="toggleAllWA(this.checked)"> Pilih semua store</label>' +
+        '<span class="muted small" id="waCount"></span></div>';
+      html += '<div class="grid">' + bad.map(function(r, i){
+        return '<div class="card store-card bad"><label class="name"><span class="pick"><input type="checkbox" class="wa-pick" data-i="' + i + '" checked onchange="updateWaCount()"><span>' + esc(r.store) + '</span></span><span class="cnt">' + r.res.missing.length + ' bolong</span></label>' +
           r.res.missing.map(function(m){ return '<span class="chip">' + sheetIcon(m) + ' ' + esc(m) + '</span>'; }).join('') + '</div>';
       }).join('') + '</div>';
     } else {
@@ -425,6 +440,53 @@ function renderCritical(results, date){
     }
 
     $('criticalResults').innerHTML = html;
+    updateWaCount();
+  }
+
+  /* ---------- Pilih store untuk follow up WhatsApp ---------- */
+  function pickedStores(){
+    var out = [];
+    document.querySelectorAll('.wa-pick').forEach(function(cb){
+      if (cb.checked) out.push(state.crit.bad[parseInt(cb.getAttribute('data-i'), 10)]);
+    });
+    return out;
+  }
+  function updateWaCount(){
+    var all = document.querySelectorAll('.wa-pick');
+    var n = pickedStores().length;
+    all.forEach(function(cb){ cb.closest('.store-card').classList.toggle('off', !cb.checked); });
+    var a = $('waAll');
+    if (a){ a.checked = all.length > 0 && n === all.length; a.indeterminate = n > 0 && n < all.length; }
+    if ($('waCount')) $('waCount').textContent = n + ' dari ' + all.length + ' store dipilih';
+    var b = $('btnWA');
+    if (b){
+      b.disabled = all.length > 0 && n === 0;
+      b.textContent = all.length ? '💬 Teruskan ke WhatsApp (' + n + ')' : '💬 Teruskan ke WhatsApp';
+    }
+  }
+  function toggleAllWA(v){
+    document.querySelectorAll('.wa-pick').forEach(function(cb){ cb.checked = v; });
+    updateWaCount();
+  }
+  function sendWA(){
+    var c = state.crit;
+    if (!c) return;
+    var picked = c.bad.length ? pickedStores() : [];
+    if (c.bad.length && !picked.length){ toast('Pilih minimal 1 store'); return; }
+    var waLines = [
+      'Selamat Siang kak, berikut store yang belum input aspek data analyst ya:',
+      'terupdate pukul : ' + c.time,
+      'Berikut item nya',
+      ''
+    ];
+    if (picked.length){
+      picked.forEach(function(r, idx){
+        waLines.push((idx + 1) + '. ' + r.store + ' : ' + r.res.missing.length + ' : ' + r.res.missing.join(', '));
+      });
+    } else {
+      waLines.push('Semua store sudah input lengkap.');
+    }
+    window.open('https://wa.me/6289656676683?text=' + encodeURIComponent(waLines.join('\n')), '_blank', 'noopener');
   }
 
   function copyReport(){

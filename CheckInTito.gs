@@ -151,9 +151,8 @@ function analyzeInTito(sheetInTito, dataInTito, masterUOM) {
       if (matchedMasterUOM) {
         var u1 = simplifyUOM(inUOM);
         var u2 = simplifyUOM(matchedMasterUOM);
-        var isFrozen = FROZEN_UOM_EXEMPTIONS.some(function(kw) { return cleanItemIn.indexOf(kw) > -1; });
-        
-        if (!isFrozen && u1 !== u2 && u1 !== "" && u2 !== "") {
+        // Item frozen/beku tidak lagi dikecualikan, tetap dicek UOM-nya.
+        if (u1 !== u2 && u1 !== "" && u2 !== "") {
           anomaliesInTito.push({ 
             date: inDateNum, 
             item: inItem, 

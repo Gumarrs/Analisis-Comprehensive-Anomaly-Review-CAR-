@@ -55,7 +55,7 @@ function analyzeVarianceUsage(dataVar, context) {
       if (baseVCol + 4 >= dataVar[v].length) continue;
 
       var lamp = dataVar[v][baseVCol + 4];
-      if (!lamp || lamp.toString().indexOf("🔴") === -1) continue;
+      var isRed = !!lamp && lamp.toString().indexOf("🔴") > -1;
 
       var sys = parseFloat(dataVar[v][baseVCol]) || 0;
       var act = parseFloat(dataVar[v][baseVCol + 1]) || 0;
@@ -64,6 +64,10 @@ function analyzeVarianceUsage(dataVar, context) {
 
       var sel = sys - act;
       var absSel = Math.abs(sel);
+
+      // Syarat masuk temuan per kategori (lihat varianceQualifies)
+      if (!varianceQualifies(currentCategory, cleanVItem, Math.round(absSel * 1e6) / 1e6, isRed)) continue;
+
       var arahLabel = (sel < 0) ? "LEBIH PAKAI" : "KURANG PAKAI";
 
       // 1. Konversi otomatis ke satuan Pack atau Porsi resep
@@ -202,12 +206,53 @@ function analyzeVarianceUsage(dataVar, context) {
 }
 
 /**
+ * Aturan masuk temuan Variance - Usage per kategori. q = |QTY selisih|.
+ *  Buah Potong & Frozen : q > 2, atau q >= 1 dan 🔴
+ *  Buah Peras           : q > 0,5, atau q >= 0,5 dan 🔴
+ *  Cemilan Singkong     : q >= 87,5
+ *  Cemilan Kentang Gor. : q >= 200
+ *  Cemilan lainnya      : q != 0 dan 🔴
+ *  NPD Kurma            : q >= 50 atau 🔴
+ *  NPD Air Kelapa       : q >= 200 atau 🔴
+ *  NPD Daging Kelapa    : q >= 0,1 atau 🔴
+ *  NPD Bakmie/Bakso/Tahu Walik : q != 0 dan 🔴
+ * Kategori/item di luar daftar: tetap aturan lama (hanya 🔴).
+ */
+function varianceQualifies(category, cleanName, q, isRed) {
+  var cat = (category || "").toString().toUpperCase();
+  var n = cleanName || "";
+
+  var isFruitCut = cat.indexOf("POTONG") > -1 || cat.indexOf("FROZEN") > -1 || cat.indexOf("BEKU") > -1;
+  var isPeras = cat.indexOf("PERAS") > -1;
+  var isCemilan = cat.indexOf("CEMILAN") > -1;
+  var isNpd = cat.indexOf("NPD") > -1;
+
+  if (isFruitCut) return q > 2 || (q >= 1 && isRed);
+  if (isPeras) return q > 0.5 || (q >= 0.5 && isRed);
+
+  var byName = /singkong|kentang goreng|kurma|air kelapa|daging kelapa|bakmie|bakso|tahu walik/.test(n);
+  if (isCemilan || isNpd || byName) {
+    if (n.indexOf("singkong") > -1) return q >= 87.5;
+    if (n.indexOf("kentang goreng") > -1) return q >= 200;
+    if (n.indexOf("kurma") > -1) return q >= 50 || isRed;
+    if (n.indexOf("daging kelapa") > -1) return q >= 0.1 || isRed;
+    if (n.indexOf("air kelapa") > -1) return q >= 200 || isRed;
+    if (n.indexOf("bakmie") > -1 || n.indexOf("bakso") > -1 || n.indexOf("tahu walik") > -1) return q > 0 && isRed;
+    if (isCemilan) return q > 0 && isRed;
+  }
+  return isRed;
+}
+
+/**
  * ============================================================================
  * 2. ANALISIS KHUSUS: PENYUSUTAN (SHRINKAGE)
  * ============================================================================
  */
 function analyzePenyusutan(dataPen) {
   var anomaliesPen = [];
+  var newArrMap = {};
+  var newArrOrder = [];
+  var EPS = 1e-9;
 
   for (var pRow = 2; pRow < dataPen.length; pRow++) {
     var rowTextPen = dataPen[pRow].join(" ").toLowerCase();
@@ -224,7 +269,7 @@ function analyzePenyusutan(dataPen) {
       if (basePCol + 4 >= dataPen[pRow].length) continue;
 
       var lampP = dataPen[pRow][basePCol + 4];
-      if (!lampP || lampP.toString().indexOf("🔴") === -1) continue;
+      var isRedP = !!lampP && lampP.toString().indexOf("🔴") > -1;
 
       var sysP = parseFloat(dataPen[pRow][basePCol]) || 0;
       var actP = parseFloat(dataPen[pRow][basePCol + 1]) || 0;
@@ -232,12 +277,34 @@ function analyzePenyusutan(dataPen) {
       var varPctP = parseFloat(dataPen[pRow][basePCol + 3]);
 
       if (isNaN(varQtyP)) varQtyP = actP - sysP;
-      var pctText = !isNaN(varPctP) ? (varPctP * 100).toFixed(2) + "%" : "-";
+      var pctNum = !isNaN(varPctP) ? varPctP * 100 : NaN;   // dalam satuan persen
+      var pctEmpty = isNaN(pctNum);
+      var pctText = !pctEmpty ? pctNum.toFixed(2) + "%" : "-";
 
-      // Abaikan indikasi barang baru datang (Lampu merah namun Qty & % bernilai 0)
-      if (varQtyP === 0 && (isNaN(varPctP) || varPctP === 0)) continue;
+      var qtyPlus = varQtyP > EPS;
+      var qtyZero = Math.abs(varQtyP) <= EPS;
 
-      var notePenyusutan = (varQtyP > 0)
+      if (isRedP) {
+        var pctZero = !pctEmpty && Math.abs(pctNum) <= EPS;
+
+        // 🔴, QTY 0 dan % 0/kosong: barang baru datang (utuh) -> dicatat saja, bukan temuan
+        if (qtyZero && (pctEmpty || pctZero)) {
+          if (sysP !== 0 || actP !== 0) {
+            if (!newArrMap[pItem]) { newArrMap[pItem] = []; newArrOrder.push(pItem); }
+            newArrMap[pItem].push(dayP);
+          }
+          continue;
+        }
+        // 🔴 dan % tepat 0 -> bukan temuan
+        if (pctZero) continue;
+        // 🔴 dan % tepat 100 -> bukan temuan
+        if (!pctEmpty && Math.abs(Math.abs(pctNum) - 100) <= 1e-6) continue;
+      }
+
+      var pctOver = isRedP && !pctEmpty && Math.abs(pctNum) > 6;
+      if (!qtyPlus && !pctOver) continue;
+
+      var notePenyusutan = qtyPlus
         ? "Surplus penyusutan +" + varQtyP.toFixed(2) + " " + pUom + " (" + pctText + ") — cek timbangan hasil potong vs utuh."
         : "Susut melebihi batas: " + varQtyP.toFixed(2) + " " + pUom + " (" + pctText + ").";
 
@@ -250,5 +317,6 @@ function analyzePenyusutan(dataPen) {
     }
   }
 
-  return anomaliesPen;
+  var newArrivals = newArrOrder.map(function(name) { return { item: name, dates: newArrMap[name] }; });
+  return { list: anomaliesPen, newArrivals: newArrivals };
 }

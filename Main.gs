@@ -57,7 +57,8 @@ function checkSheetAnomaly(sheetUrl) {
       pmRecords: prepRecords.pmRecords,
       priceMap: priceMap
     });
-    var anomaliesPen = analyzePenyusutan(dataPen);
+    var penResult = analyzePenyusutan(dataPen);
+    var anomaliesPen = penResult.list;
     var anomaliesCD = analyzeCostDrivers(dataCD, dataSO, dataPM, inTitoResult.inRecords);
     var anomaliesPM = analyzeProcessManagement(dataPM);
 
@@ -78,6 +79,7 @@ function checkSheetAnomaly(sheetUrl) {
         totalRp: formatRupiah(varResult.totalAllRp)
       },
       anomaliesPen: anomaliesPen,
+      newArrivalsPen: penResult.newArrivals,
       anomaliesInTito: inTitoResult.anomaliesInTito,
       anomaliesCD: anomaliesCD,
       anomaliesPM: anomaliesPM
