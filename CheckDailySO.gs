@@ -5,7 +5,7 @@ function analyzeDailySO(dataSO, inRecords) {
   var lastUomUtuh = "";
   var lastUomPotong = "";
 
-  for (var i = 2; i < dataSO.length; i++) {
+  for (var i = 1; i < dataSO.length; i++) {
     var row = dataSO[i];
     var rowText = row.join(" ").toLowerCase();
     if (rowText.indexOf("adjust by cc") > -1) continue;

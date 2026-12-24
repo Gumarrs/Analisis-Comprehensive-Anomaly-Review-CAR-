@@ -9,7 +9,7 @@ function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
-function checkSheetAnomaly(sheetUrl) {
+function checkSheetAnomaly(sheetUrl, optYear, optMonth) {
   try {
     var ssId = extractSpreadsheetId(sheetUrl);
     var ss = SpreadsheetApp.openById(ssId);
@@ -42,6 +42,9 @@ function checkSheetAnomaly(sheetUrl) {
     var dataPM = sheetPM ? sheetPM.getDataRange().getValues() : [];
     var dataWM = sheetWM ? sheetWM.getDataRange().getValues() : [];
 
+    // Batas tanggal Variance Usage hanya sampai H-1 (now - 1)
+    var periodMeta = computeMaxVarianceDay(fileName, optYear, optMonth);
+
     // 1. Persiapan data referensi lintas-sheet & tabel harga COGS
     var prepRecords = prepareWasteAndProcessRecords(dataWM, dataPM);
     var masterUOM = buildMasterUOM(dataSO);
@@ -51,6 +54,8 @@ function checkSheetAnomaly(sheetUrl) {
     var inTitoResult = analyzeInTito(sheetInTito, dataInTito, masterUOM);
     var anomaliesSO = analyzeDailySO(dataSO, inTitoResult.inRecords);
     var varResult = analyzeVarianceUsage(dataVar, {
+      ssId: ssId,
+      maxDay: periodMeta.maxDay,
       inDetailByDayItem: inTitoResult.inDetailByDayItem,
       inDupCounter: inTitoResult.inDupCounter,
       wmRecords: prepRecords.wmRecords,
@@ -70,9 +75,11 @@ function checkSheetAnomaly(sheetUrl) {
 
     return {
       success: true,
+      ssId: ssId,
       storeName: storeName,
       anomaliesSO: anomaliesSO,
       anomaliesVar: varResult.list,
+      varianceMeta: periodMeta,
       varianceSummaryRp: {
         overuseRp: formatRupiah(varResult.totalOveruseRp),
         underuseRp: formatRupiah(varResult.totalUnderuseRp),

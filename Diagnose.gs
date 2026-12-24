@@ -7,7 +7,8 @@ function cekSetup() {
     'extractSpreadsheetId', 'cleanItemName', 'getDayNumber', 'formatRupiah',
     'buildPriceMap', 'sortByDateAsc', 'isDateMatch', 'hasInTitoRecord',
     'prepareWasteAndProcessRecords', 'buildMasterUOM', 'analyzeInTito',
-    'analyzeDailySO', 'analyzeVarianceUsage', 'analyzePenyusutan',
+    'analyzeDailySO', 'analyzeVarianceUsage', 'getVarianceFormulaDetail',
+    'computeMaxVarianceDay', 'analyzePenyusutan',
     'analyzeCostDrivers', 'analyzeProcessManagement'
   ];
   var hilang = [];
