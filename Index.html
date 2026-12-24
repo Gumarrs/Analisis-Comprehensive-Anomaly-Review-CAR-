@@ -44,6 +44,10 @@
       <!-- ANOMALY CHECKER -->
       <section id="anomalyPage" class="page active">
         <div class="card controls">
+          <div class="field store-search-field">
+            <label for="storeSearch">🔎 Cari store</label>
+            <input type="search" id="storeSearch" placeholder="Ketik nama store…" oninput="renderStoreOptions()" autocomplete="off" disabled>
+          </div>
           <div class="field grow">
             <label for="storeSelect">🏪 Store</label>
             <select id="storeSelect" onchange="toggleManualInput()"><option value="">Pilih bulan dulu…</option></select>

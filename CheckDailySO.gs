@@ -76,33 +76,33 @@ function analyzeDailySO(dataSO, inRecords) {
         dailyStock.push({ utuh: utuh, potong: potong, total: total });
 
         if (!isMergedSubRow && uomUtuh === "gram" && utuh > 0 && utuh < 5) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "UOM Gram tapi QTY sangat kecil (" + utuh + ")." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Utuh", issue: "UOM Gram tapi QTY sangat kecil (" + utuh + ")." });
         }
         if (uomPotong === "gram" && potong > 0 && potong < 5) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "UOM Gram tapi QTY sangat kecil (" + potong + ")." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Potong", issue: "UOM Gram tapi QTY sangat kecil (" + potong + ")." });
         }
 
         if (cleanItemSO.indexOf("gula") === -1) {
           // Stok Utuh BUAH FRESH (Kg) wajar > 100 Kg, jadi dikecualikan
           if (!isMergedSubRow && !isBuahFresh && (uomUtuh === "kg" || uomUtuh === "liter") && utuh > 100) {
-            anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "UOM " + uomUtuh.toUpperCase() + " tapi QTY sangat besar (" + utuh + ")." });
+            anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Utuh", issue: "UOM " + uomUtuh.toUpperCase() + " tapi QTY sangat besar (" + utuh + ")." });
           }
           if ((uomPotong === "kg" || uomPotong === "liter") && potong > 100) {
-            anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "UOM " + uomPotong.toUpperCase() + " tapi QTY sangat besar (" + potong + ")." });
+            anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Potong", issue: "UOM " + uomPotong.toUpperCase() + " tapi QTY sangat besar (" + potong + ")." });
           }
         }
 
         if (!isMergedSubRow && isBuahFresh && uomUtuh === "pcs" && utuh > 0 && utuh % 1 !== 0) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "Stok Utuh desimal (" + utuh + ")." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Utuh", issue: "Stok Utuh desimal (" + utuh + ")." });
         }
         if (uomPotong === "pcs" && potong > 0 && potong % 1 !== 0) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "Stok Potong desimal (" + potong + ")." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Potong", issue: "Stok Potong desimal (" + potong + ")." });
         }
         if ((currentKategori.indexOf("PEMANIS") > -1 || isBuahFrozen) && uomPotong === "ml" && potong > 0 && potong < 10) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "Terinput " + potong + " ml (Diduga salah kiranya Liter)." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Potong", issue: "Terinput " + potong + " ml (Diduga salah kiranya Liter)." });
         }
         if (currentKategori.indexOf("PENUNJANG") > -1 && cleanItemSO.indexOf("kertas roti") > -1 && utuh > 10) {
-          anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "Stok Utuh (" + utuh + " Pack) melebihi batas kewajaran." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: day, area: "Utuh", issue: "Stok Utuh (" + utuh + " Pack) melebihi batas kewajaran." });
         }
       } else {
         dailyStock.push({ utuh: 0, potong: 0, total: 0 });
@@ -121,7 +121,7 @@ function analyzeDailySO(dataSO, inRecords) {
         var adaBarangMasuk = hasInTitoRecord(tanggalHariIni, cleanItemSO, inRecords);
         if (!adaBarangMasuk) {
           var letakLupa = (hrIni.utuh > 0 && hrIni.potong > 0) ? "Utuh & Potong" : (hrIni.utuh > 0 ? "Utuh" : "Potong");
-          anomaliesSO.push({ item: itemName, date: tanggalHariIni - 1, area: letakLupa, issue: "Stok drop ke 0, namun naik lagi tanpa IN." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: tanggalHariIni - 1, area: letakLupa, issue: "Stok drop ke 0, namun naik lagi tanpa IN." });
         }
       }
 
@@ -132,7 +132,7 @@ function analyzeDailySO(dataSO, inRecords) {
         }
         if (!isFoundInTito && cleanItemSO.indexOf("kertas roti") === -1) {
           var selisihNaik = hrIni.utuh - kmrn.utuh;
-          anomaliesSO.push({ item: itemName, date: tanggalHariIni, area: "Utuh", issue: "Stok Utuh naik +" + selisihNaik.toFixed(2) + " tanpa In, TITO." });
+          anomaliesSO.push({ category: currentKategori, item: itemName, date: tanggalHariIni, area: "Utuh", issue: "Stok Utuh naik +" + selisihNaik.toFixed(2) + " tanpa In, TITO." });
         }
       }
     }

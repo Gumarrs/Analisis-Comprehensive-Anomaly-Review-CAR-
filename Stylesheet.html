@@ -53,7 +53,8 @@
     font:inherit;font-weight:500;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:var(--text);outline:none;min-width:0;transition:.15s}
   select:hover,input:hover{border-color:#94a3b8}
   select:focus,input:focus{border-color:var(--b1);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
-  select:disabled{opacity:.6}
+  select:disabled,input:disabled{opacity:.6}
+  .store-search-field{min-width:200px}
   .meta{margin-left:auto;align-self:center;font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--b1);background:#eff6ff;border:1px solid #dbeafe;padding:5px 11px;border-radius:6px}
   .meta:empty{display:none}
   .hint-text{align-self:center}
@@ -127,6 +128,12 @@
   tbody tr:hover{background:#f8fafc}
   td.date{white-space:nowrap;width:90px}
   td.item{font-weight:600;min-width:150px}
+  .item-dash{color:var(--muted);margin-right:6px;font-weight:500}
+  tbody tr.cat-row,tbody tr.cat-row:hover{background:#f1f5f9}
+  tbody tr.cat-row td{padding:8px 16px;border-bottom:1px solid #cbd5e1;border-top:1px solid #cbd5e1}
+  tbody tr.cat-row:first-child td{border-top:0}
+  .cat-row-title{font-weight:700;font-size:13px;color:var(--ink)}
+  .cat-row-cnt{display:inline-block;margin-left:8px;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--c);background:var(--cbg);padding:1px 8px;border-radius:6px}
   td.dates{min-width:110px;max-width:200px}
   td.c,th.c{text-align:center;width:64px}
   td.issue{color:#334155;min-width:280px}
