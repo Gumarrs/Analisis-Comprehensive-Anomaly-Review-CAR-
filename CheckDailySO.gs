@@ -1,6 +1,9 @@
 function analyzeDailySO(dataSO, inRecords) {
   var anomaliesSO = [];
   var currentKategori = "";
+  var lastItemCode = "";
+  var lastUomUtuh = "";
+  var lastUomPotong = "";
 
   for (var i = 2; i < dataSO.length; i++) {
     var row = dataSO[i];
@@ -16,16 +19,48 @@ function analyzeDailySO(dataSO, inRecords) {
       if (itemName && typeof itemName === 'string') {
         currentKategori = itemName.toString().trim().toUpperCase();
       }
+      lastItemCode = "";
+      lastUomUtuh = "";
+      lastUomPotong = "";
       continue;
     }
 
-    if (!itemCode) continue;
+    var isMergedSubRow = false;
+    if (!itemCode) {
+      // Baris sub-item hasil merge vertikal pada BUAH PERAS (mis. Lemon (Potong))
+      if (
+        itemName &&
+        lastItemCode &&
+        currentKategori.indexOf("BUAH PERAS") > -1 &&
+        itemName.toString().toLowerCase().indexOf("potong") > -1
+      ) {
+        isMergedSubRow = true;
+        itemCode = lastItemCode;
+        uomUtuh = lastUomUtuh;
+        uomPotong = lastUomPotong;
+      } else {
+        continue;
+      }
+    } else {
+      lastItemCode = itemCode;
+      lastUomUtuh = uomUtuh;
+      lastUomPotong = uomPotong;
+    }
+
+    var isBuahFresh = currentKategori.indexOf("BUAH FRESH") > -1;
+    var isBuahFrozen = currentKategori.indexOf("BUAH FROZEN") > -1;
+    var isBuahPeras = currentKategori.indexOf("BUAH PERAS") > -1;
+    var isCemilan = currentKategori.indexOf("CEMILAN") > -1;
 
     var isTargetCategory = (
       currentKategori.indexOf("PEMANIS") > -1 ||
       currentKategori.indexOf("BAHAN BAKU") > -1 ||
       currentKategori.indexOf("PROSES") > -1 ||
-      currentKategori.indexOf("PENUNJANG") > -1
+      currentKategori.indexOf("PENUNJANG") > -1 ||
+      isBuahFresh ||
+      isBuahFrozen ||
+      isBuahPeras ||
+      isCemilan
     );
     if (!isTargetCategory) continue;
 
@@ -35,12 +70,12 @@ function analyzeDailySO(dataSO, inRecords) {
     for (var day = 1; day <= 31; day++) {
       var baseCol = 10 + ((day - 1) * 3);
       if (baseCol + 1 < row.length) {
-        var utuh = parseFloat(row[baseCol]) || 0;
+        var utuh = isMergedSubRow ? 0 : (parseFloat(row[baseCol]) || 0);
         var potong = parseFloat(row[baseCol + 1]) || 0;
         var total = utuh + potong;
         dailyStock.push({ utuh: utuh, potong: potong, total: total });
 
-        if (uomUtuh === "gram" && utuh > 0 && utuh < 5) {
+        if (!isMergedSubRow && uomUtuh === "gram" && utuh > 0 && utuh < 5) {
           anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "UOM Gram tapi QTY sangat kecil (" + utuh + ")." });
         }
         if (uomPotong === "gram" && potong > 0 && potong < 5) {
@@ -48,7 +83,8 @@ function analyzeDailySO(dataSO, inRecords) {
         }
 
         if (cleanItemSO.indexOf("gula") === -1) {
-          if ((uomUtuh === "kg" || uomUtuh === "liter") && utuh > 100) {
+          // Stok Utuh BUAH FRESH (Kg) wajar > 100 Kg, jadi dikecualikan
+          if (!isMergedSubRow && !isBuahFresh && (uomUtuh === "kg" || uomUtuh === "liter") && utuh > 100) {
             anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "UOM " + uomUtuh.toUpperCase() + " tapi QTY sangat besar (" + utuh + ")." });
           }
           if ((uomPotong === "kg" || uomPotong === "liter") && potong > 100) {
@@ -56,10 +92,13 @@ function analyzeDailySO(dataSO, inRecords) {
           }
         }
 
+        if (!isMergedSubRow && isBuahFresh && uomUtuh === "pcs" && utuh > 0 && utuh % 1 !== 0) {
+          anomaliesSO.push({ item: itemName, date: day, area: "Utuh", issue: "Stok Utuh desimal (" + utuh + ")." });
+        }
         if (uomPotong === "pcs" && potong > 0 && potong % 1 !== 0) {
           anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "Stok Potong desimal (" + potong + ")." });
         }
-        if (currentKategori.indexOf("PEMANIS") > -1 && uomPotong === "ml" && potong > 0 && potong < 10) {
+        if ((currentKategori.indexOf("PEMANIS") > -1 || isBuahFrozen) && uomPotong === "ml" && potong > 0 && potong < 10) {
           anomaliesSO.push({ item: itemName, date: day, area: "Potong", issue: "Terinput " + potong + " ml (Diduga salah kiranya Liter)." });
         }
         if (currentKategori.indexOf("PENUNJANG") > -1 && cleanItemSO.indexOf("kertas roti") > -1 && utuh > 10) {
@@ -69,6 +108,9 @@ function analyzeDailySO(dataSO, inRecords) {
         dailyStock.push({ utuh: 0, potong: 0, total: 0 });
       }
     }
+
+    // Lewati cek lintas hari Utuh untuk sub-baris merged (Utuh ikut baris induknya)
+    if (isMergedSubRow) continue;
 
     for (var d = 1; d < dailyStock.length; d++) {
       var kmrn = dailyStock[d - 1];
