@@ -312,26 +312,91 @@
     });
   }
 
-  // Kelompokkan temuan Variance Usage per tanggal, lalu daftar item
+  // Urutan kategori Variance Usage (+ ikon penanda)
+  var VAR_CAT_ORDER = [
+    { key: 'BUAH POTONG', label: 'SKU Buah Potong', ic: '🍉' },
+    { key: 'BUAH FROZEN', label: 'SKU Buah Frozen', ic: '🧊' },
+    { key: 'BUAH PERAS',  label: 'SKU Buah Peras',  ic: '🍊' },
+    { key: 'CEMILAN',     label: 'SKU Cemilan',     ic: '🍢' },
+    { key: 'NPD',         label: 'SKU NPD',         ic: '✨' }
+  ];
+  function rankVarCat(k){
+    for (var i = 0; i < VAR_CAT_ORDER.length; i++){
+      if (VAR_CAT_ORDER[i].key === k) return i;
+    }
+    return 999;
+  }
+  function normalizeVarCategory(rawCat, rawSku){
+    var up = String(rawCat || '').trim().toUpperCase();
+    var sku = String(rawSku || '').trim().toUpperCase();
+    if (up.indexOf('POTONG') > -1 || up.indexOf('FRESH') > -1) return VAR_CAT_ORDER[0];
+    if (up.indexOf('FROZEN') > -1 || up.indexOf('BEKU') > -1) return VAR_CAT_ORDER[1];
+    if (up.indexOf('PERAS') > -1) return VAR_CAT_ORDER[2];
+    if (up.indexOf('CEMILAN') > -1 || up.indexOf('SNACK') > -1) return VAR_CAT_ORDER[3];
+    if (up.indexOf('NPD') > -1 || up.indexOf('NEW PRODUCT') > -1) return VAR_CAT_ORDER[4];
+    // Fallback dari prefix SKU hanya jika header kategori kosong
+    if (!up && sku){
+      if (sku.indexOf('BFR') === 0) return VAR_CAT_ORDER[1];
+      if (sku.indexOf('BF') === 0) return VAR_CAT_ORDER[0];
+      if (sku.indexOf('BP') === 0) return VAR_CAT_ORDER[2];
+      if (sku.indexOf('SN') === 0) return VAR_CAT_ORDER[3];
+    }
+    if (!up) return { key: 'LAINNYA', label: 'SKU Lainnya', ic: '📋' };
+    var title = up.toLowerCase().replace(/\b\w/g, function(ch){ return ch.toUpperCase(); });
+    return { key: up, label: title, ic: '📋' };
+  }
+
+  // Kelompokkan temuan Variance Usage per tanggal, lalu per kategori SKU
   function groupVarByDate(rows){
     var map = {}, order = [];
     rows.forEach(function(a, origIdx){
       var d = parseInt(a.date, 10) || 0;
+      var catInfo = normalizeVarCategory(a.category, a.sku);
+      a._varIdx = origIdx;
+      a._vcat = catInfo.key;
+      a._vcatLabel = catInfo.label;
       if (!map[d]){
-        map[d] = { date: d, items: [], overuseRp: 0, underuseRp: 0 };
+        map[d] = { date: d, catMap: {}, catOrder: [], totalItems: 0, overuseRp: 0, underuseRp: 0 };
         order.push(d);
       }
-      a._varIdx = origIdx;
-      map[d].items.push(a);
-      if (a.isOveruse) map[d].overuseRp += (a.lossRp || 0);
-      else map[d].underuseRp += (a.lossRp || 0);
+      var dg = map[d];
+      if (!dg.catMap[catInfo.key]){
+        dg.catMap[catInfo.key] = { key: catInfo.key, label: catInfo.label, ic: catInfo.ic, items: [], overuseRp: 0, underuseRp: 0 };
+        dg.catOrder.push(catInfo.key);
+      }
+      var cg = dg.catMap[catInfo.key];
+      cg.items.push(a);
+      dg.totalItems++;
+      if (a.isOveruse){
+        cg.overuseRp += (a.lossRp || 0);
+        dg.overuseRp += (a.lossRp || 0);
+      } else {
+        cg.underuseRp += (a.lossRp || 0);
+        dg.underuseRp += (a.lossRp || 0);
+      }
     });
     // Default: tanggal terbaru di atas
     order.sort(function(a, b){ return b - a; });
     return order.map(function(d){
-      map[d].items.sort(function(x, y){ return (y.lossRp || 0) - (x.lossRp || 0) || String(x.item).localeCompare(String(y.item)); });
-      return map[d];
+      var dg = map[d];
+      dg.catOrder.sort(function(x, y){ return rankVarCat(x) - rankVarCat(y) || x.localeCompare(y); });
+      var cats = dg.catOrder.map(function(ck){
+        var cg = dg.catMap[ck];
+        cg.items.sort(function(x, y){ return (y.lossRp || 0) - (x.lossRp || 0) || String(x.item).localeCompare(String(y.item)); });
+        return cg;
+      });
+      return { date: dg.date, totalItems: dg.totalItems, overuseRp: dg.overuseRp, underuseRp: dg.underuseRp, cats: cats };
     });
+  }
+
+  function getVarCatOptions(rows){
+    var seen = {}, opts = [];
+    VAR_CAT_ORDER.forEach(function(c){ seen[c.key] = true; opts.push([c.key, c.label]); });
+    rows.forEach(function(a){
+      var ci = normalizeVarCategory(a.category, a.sku);
+      if (!seen[ci.key]){ seen[ci.key] = true; opts.push([ci.key, ci.label]); }
+    });
+    return opts;
   }
 
   function fmtRpShort(num){
@@ -346,12 +411,12 @@
     if (meta.mode === 'future'){
       text = 'Periode belum berjalan (hari ini: <b>' + esc(meta.todayStr) + '</b>) — tidak ada tanggal H-1 yang dicek.';
     } else if (meta.mode === 'past'){
-      text = 'Bulan lampau — semua tanggal <b>1 s.d. 31</b> dicek (dikelompokkan per tanggal). Klik <b>Analisa Penyebab</b> untuk menelusuri rumus.';
+      text = 'Bulan lampau — semua tanggal <b>1 s.d. 31</b> dicek (dikelompokkan per tanggal &amp; kategori SKU). Klik <b>Analisa Penyebab</b> untuk menelusuri rumus.';
     } else if (meta.maxDay <= 0){
       text = 'Hari ini tanggal 1 (<b>' + esc(meta.todayStr) + '</b>) — belum ada data tanggal H-1 pada bulan ini.';
     } else {
       text = 'Dibatasi otomatis sampai <b>Tgl ' + esc(meta.maxDay) + ' (H-1)</b> · hari ini: ' + esc(meta.todayStr) +
-        '. Dikelompokkan per tanggal — klik <b>Analisa Penyebab</b> untuk membuka rincian rumus.';
+        '. Dikelompokkan per tanggal &amp; kategori SKU — klik <b>Analisa Penyebab</b> untuk membuka rincian rumus.';
     }
     return '<div class="var-period-note"><span>🗓️</span><span>' + text + '</span></div>';
   }
@@ -377,7 +442,8 @@
             return '<div class="iline"><b>Tgl ' + esc(l.date) + '</b><span class="tag">' + esc(l.area) + '</span>' + typeChip(l.issue) + esc(l.issue) + '</div>';
           }).join('') + '</td>']; } },
       { label:'Variance Usage', ic:'📊', c:'#d97706', bg:'#fffbeb', rows: res.anomaliesVar || [], summary: res.varianceSummaryRp,
-        groupedVar: true, view: groupVarByDate(res.anomaliesVar || []), note: varPeriodBanner(res.varianceMeta),
+        groupedVar: true, view: groupVarByDate(res.anomaliesVar || []), catOptions: getVarCatOptions(res.anomaliesVar || []),
+        note: varPeriodBanner(res.varianceMeta),
         head:['Nama Item','Selisih & Konversi','Analisa Penyebab'],
         row:function(a){
           var selHtml = a.summary !== undefined ? a.summary : twoCols(a, KEYS.sel, KEYS.why)[0];
@@ -385,7 +451,7 @@
           var refLabel = (a.sysAddr && a.actAddr) ? (a.sysAddr + ' − ' + a.actAddr) : 'Rumus';
           var btn = '<button type="button" class="cause-btn" onclick="event.stopPropagation(); openVarModal(' + a._varIdx + ')">' +
             '🔎 Detail Rumus <span class="mono">(' + esc(refLabel) + ')</span></button>';
-          var catTag = a.category ? '<div class="small muted" style="font-weight:500;margin-top:2px">' + esc(a.category) + (a.sku ? ' · ' + esc(a.sku) : '') + '</div>' : '';
+          var catTag = a.sku ? '<div class="small muted" style="font-weight:500;margin-top:2px">' + esc(a.sku) + '</div>' : '';
           return [
             '<td class="item">' + esc(a.item || a.name) + catTag + '</td>',
             '<td>' + (selHtml || '') + '</td>',
@@ -417,7 +483,7 @@
     tabs.forEach(function(t){
       var c = TAB_CFG[t.label];
       t.cfg = c;
-      t.f = { sort: c.sorts[0][0], dir: 'all', from: '', to: '', rp: '', hide: false };
+      t.f = { sort: c.sorts[0][0], cat: 'all', dir: 'all', from: '', to: '', rp: '', hide: false };
     });
 
     var total = tabs.reduce(function(s, t){ return s + t.rows.length; }, 0);
@@ -467,17 +533,29 @@
               '<td colspan="' + (t.head.length + 1) + '"><div class="vdate-bar">' +
               '<span class="vdate-chev">▾</span>' +
               '<span class="vdate-title">📅 Tgl ' + grp.date + '</span>' +
-              '<span class="vdate-cnt">' + grp.items.length + ' item</span>' +
+              '<span class="vdate-cnt">' + grp.totalItems + ' item</span>' +
               '<span class="vdate-sp"></span>' +
               '<span class="vdate-rp bad" data-vrp-over="' + grp.date + '" style="display:' + (grp.overuseRp > 0 ? '' : 'none') + '">Overuse: ' + fmtRpShort(grp.overuseRp) + '</span>' +
               '<span class="vdate-rp warn" data-vrp-under="' + grp.date + '" style="display:' + (grp.underuseRp > 0 ? '' : 'none') + '">Underuse: ' + fmtRpShort(grp.underuseRp) + '</span>' +
               '</div></td></tr>';
-            var itemRows = grp.items.map(function(a){
-              return '<tr data-vdate="' + grp.date + '" data-vidx="' + a._varIdx + '"' + rowAttr(t.cfg.meta(a)) + '>' +
-                t.row(a).join('') +
-                '<td class="c"><input type="checkbox" onchange="this.closest(\'tr\').classList.toggle(\'done\', this.checked); filterTable()"></td></tr>';
+            var catBlocks = grp.cats.map(function(cg){
+              var cKey = grp.date + '|' + cg.key;
+              var catHead = '<tr class="var-cat-row" data-vdate="' + grp.date + '" data-vcat="' + esc(cg.key) + '">' +
+                '<td colspan="' + (t.head.length + 1) + '"><div class="vcat-bar">' +
+                '<span class="vcat-title"><span class="vcat-ic">' + esc(cg.ic || '') + '</span>' + esc(cg.label) + '</span>' +
+                '<span class="vcat-cnt">' + cg.items.length + ' item</span>' +
+                '<span class="vcat-sp"></span>' +
+                '<span class="vcat-rp bad" data-vcrp-over="' + esc(cKey) + '" style="display:' + (cg.overuseRp > 0 ? '' : 'none') + '">Overuse: ' + fmtRpShort(cg.overuseRp) + '</span>' +
+                '<span class="vcat-rp warn" data-vcrp-under="' + esc(cKey) + '" style="display:' + (cg.underuseRp > 0 ? '' : 'none') + '">Underuse: ' + fmtRpShort(cg.underuseRp) + '</span>' +
+                '</div></td></tr>';
+              var itemRows = cg.items.map(function(a){
+                return '<tr data-vdate="' + grp.date + '" data-vcat="' + esc(cg.key) + '" data-vidx="' + a._varIdx + '"' + rowAttr(t.cfg.meta(a)) + '>' +
+                  t.row(a).join('') +
+                  '<td class="c"><input type="checkbox" onchange="this.closest(\'tr\').classList.toggle(\'done\', this.checked); filterTable()"></td></tr>';
+              }).join('');
+              return catHead + itemRows;
             }).join('');
-            return headRow + itemRows;
+            return headRow + catBlocks;
           }).join('');
         } else {
           tbodyHtml = (t.view || t.rows).map(function(a){
@@ -512,7 +590,7 @@
   var TAB_CFG = {
     'Daily SO':       { sorts: [SORT_D, ['c', 'Temuan terbanyak'], SORT_N],
                         meta: function(g){ return { d: g.dates, n: g.item, c: g.lines.length }; } },
-    'Variance Usage': { date: true, dir: true, rp: true, toggleAll: true,
+    'Variance Usage': { date: true, cat: true, dir: true, rp: true, toggleAll: true,
                         sorts: [['ddesc', 'Tanggal terbaru'], ['d', 'Tanggal (1 → akhir)'], ['rp', 'Rp terbesar'], SORT_N],
                         meta: function(a){ return { d: [a.date], n: a.item, rp: a.lossRp || 0, o: a.isOveruse ? 1 : 0 }; } },
     'Penyusutan':     { date: true, sorts: [SORT_D, SORT_N],
@@ -545,6 +623,13 @@
     var h = '<div class="toolbar">';
     h += '<label class="tf">Urutkan<select onchange="setF(\'sort\', this.value)">' +
       c.sorts.map(function(s){ return '<option value="' + s[0] + '"' + (f.sort === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>';
+    if (c.cat && t.catOptions && t.catOptions.length){
+      h += '<label class="tf">Kategori<select onchange="setF(\'cat\', this.value)">' +
+        '<option value="all"' + (f.cat === 'all' ? ' selected' : '') + '>Semua kategori</option>' +
+        t.catOptions.map(function(o){
+          return '<option value="' + esc(o[0]) + '"' + (f.cat === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+        }).join('') + '</select></label>';
+    }
     if (c.dir){
       h += '<label class="tf">Arah<select onchange="setF(\'dir\', this.value)">' +
         [['all', 'Semua'], ['over', 'Lebih pakai'], ['under', 'Kurang pakai']].map(function(o){
@@ -575,7 +660,7 @@
   }
   function resetF(){
     var t = state.tabs[state.active];
-    t.f = { sort: t.cfg.sorts[0][0], dir: 'all', from: '', to: '', rp: '', hide: false };
+    t.f = { sort: t.cfg.sorts[0][0], cat: 'all', dir: 'all', from: '', to: '', rp: '', hide: false };
     state.varCollapsed = {};
     applySort(state.active);
     renderToolbar(state.active);
@@ -639,13 +724,23 @@
       });
       dateRows.forEach(function(dr){
         var dv = dr.getAttribute('data-vdate');
-        var items = Array.prototype.slice.call(body.querySelectorAll('tr[data-vdate="' + dv + '"]:not(.var-date-row)'));
-        items.sort(function(x, y){
-          if (key === 'n') return nm(x).localeCompare(nm(y));
-          return (parseFloat(y.getAttribute('data-rp')) || 0) - (parseFloat(x.getAttribute('data-rp')) || 0) || nm(x).localeCompare(nm(y));
-        });
         body.appendChild(dr);
-        items.forEach(function(tr){ body.appendChild(tr); });
+        var catRowsV = Array.prototype.slice.call(body.querySelectorAll('tr.var-cat-row[data-vdate="' + dv + '"]'));
+        catRowsV.sort(function(a, b){
+          var ka = a.getAttribute('data-vcat') || '';
+          var kb = b.getAttribute('data-vcat') || '';
+          return rankVarCat(ka) - rankVarCat(kb) || ka.localeCompare(kb);
+        });
+        catRowsV.forEach(function(cr){
+          var ck = cr.getAttribute('data-vcat');
+          var items = Array.prototype.slice.call(body.querySelectorAll('tr[data-vdate="' + dv + '"][data-vcat="' + ck + '"]:not(.var-cat-row)'));
+          items.sort(function(x, y){
+            if (key === 'n') return nm(x).localeCompare(nm(y));
+            return (parseFloat(y.getAttribute('data-rp')) || 0) - (parseFloat(x.getAttribute('data-rp')) || 0) || nm(x).localeCompare(nm(y));
+          });
+          body.appendChild(cr);
+          items.forEach(function(tr){ body.appendChild(tr); });
+        });
       });
       return;
     }
@@ -667,10 +762,12 @@
     var shown = 0, all = 0;
     var catVisible = {};
     var vdateStats = {};
+    var vcatStats = {};
 
-    panel.querySelectorAll('tbody tr:not(.cat-row):not(.var-date-row)').forEach(function(tr){
+    panel.querySelectorAll('tbody tr:not(.cat-row):not(.var-date-row):not(.var-cat-row)').forEach(function(tr){
       all++;
       var ok = tr.textContent.toLowerCase().indexOf(q) > -1;
+      if (ok && t.cfg.cat && f.cat && f.cat !== 'all') ok = tr.getAttribute('data-vcat') === f.cat;
       if (ok && t.cfg.dir && f.dir !== 'all') ok = tr.getAttribute('data-o') === (f.dir === 'over' ? '1' : '0');
       if (ok && t.cfg.rp && minRp > 0) ok = (parseFloat(tr.getAttribute('data-rp')) || 0) >= minRp;
       if (ok && t.cfg.date && (hasFrom || hasTo)){
@@ -683,13 +780,22 @@
 
       if (t.groupedVar){
         var dv = tr.getAttribute('data-vdate');
+        var vck = tr.getAttribute('data-vcat');
+        var dcKey = dv + '|' + vck;
         if (ok){
           shown++;
           if (!vdateStats[dv]) vdateStats[dv] = { cnt: 0, over: 0, under: 0 };
+          if (!vcatStats[dcKey]) vcatStats[dcKey] = { cnt: 0, over: 0, under: 0 };
           vdateStats[dv].cnt++;
+          vcatStats[dcKey].cnt++;
           var rpVal = parseFloat(tr.getAttribute('data-rp')) || 0;
-          if (tr.getAttribute('data-o') === '1') vdateStats[dv].over += rpVal;
-          else vdateStats[dv].under += rpVal;
+          if (tr.getAttribute('data-o') === '1'){
+            vdateStats[dv].over += rpVal;
+            vcatStats[dcKey].over += rpVal;
+          } else {
+            vdateStats[dv].under += rpVal;
+            vcatStats[dcKey].under += rpVal;
+          }
         }
         tr.style.display = (ok && !state.varCollapsed[dv]) ? '' : 'none';
       } else {
@@ -715,6 +821,22 @@
     }
 
     if (t.groupedVar){
+      panel.querySelectorAll('tbody tr.var-cat-row').forEach(function(cr){
+        var dv = cr.getAttribute('data-vdate');
+        var vck = cr.getAttribute('data-vcat');
+        var dcKey = dv + '|' + vck;
+        var st = vcatStats[dcKey];
+        var showCat = !!(st && st.cnt > 0 && !state.varCollapsed[dv]);
+        cr.style.display = showCat ? '' : 'none';
+        if (st && st.cnt > 0){
+          var cntEl = cr.querySelector('.vcat-cnt');
+          if (cntEl) cntEl.textContent = st.cnt + ' item';
+          var ovEl = cr.querySelector('[data-vcrp-over]');
+          if (ovEl){ ovEl.style.display = st.over > 0 ? '' : 'none'; ovEl.textContent = 'Overuse: ' + fmtRpShort(st.over); }
+          var unEl = cr.querySelector('[data-vcrp-under]');
+          if (unEl){ unEl.style.display = st.under > 0 ? '' : 'none'; unEl.textContent = 'Underuse: ' + fmtRpShort(st.under); }
+        }
+      });
       panel.querySelectorAll('tbody tr.var-date-row').forEach(function(dr){
         var dv = dr.getAttribute('data-vdate');
         var st = vdateStats[dv];

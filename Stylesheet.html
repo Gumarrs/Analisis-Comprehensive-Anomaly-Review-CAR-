@@ -157,6 +157,23 @@
   .vdate-rp{font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}
   .vdate-rp.bad{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}
   .vdate-rp.warn{background:#fef3c7;color:#92400e;border:1px solid #fde68a}
+  /* Sub-header kategori SKU di dalam setiap tanggal Variance Usage */
+  tbody tr.var-cat-row,tbody tr.var-cat-row:hover{background:var(--vcat-bg,#f1f5f9)}
+  tbody tr.var-cat-row td{padding:6px 16px 6px 28px;border-top:1px solid var(--vcat-bd,#cbd5e1);border-bottom:1px solid var(--vcat-bd,#cbd5e1);border-left:5px solid var(--vcat-bd,#64748b)}
+  .vcat-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .vcat-title{font-weight:700;font-size:12.5px;color:var(--vcat-tx,var(--ink));letter-spacing:.01em}
+  .vcat-ic{margin-right:6px}
+  .vcat-cnt{font-family:var(--mono);font-size:10.5px;font-weight:700;color:#fff;background:var(--vcat-bd,#64748b);padding:1px 8px;border-radius:99px}
+  .vcat-sp{flex:1}
+  .vcat-rp{font-family:var(--mono);font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;white-space:nowrap}
+  .vcat-rp.bad{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}
+  .vcat-rp.warn{background:#fef3c7;color:#92400e;border:1px solid #fde68a}
+  tbody tr.var-cat-row[data-vcat="BUAH POTONG"]{--vcat-bg:#dcfce7;--vcat-bd:#16a34a;--vcat-tx:#14532d}
+  tbody tr.var-cat-row[data-vcat="BUAH FROZEN"]{--vcat-bg:#e0f2fe;--vcat-bd:#0284c7;--vcat-tx:#0c4a6e}
+  tbody tr.var-cat-row[data-vcat="BUAH PERAS"]{--vcat-bg:#ffedd5;--vcat-bd:#ea580c;--vcat-tx:#7c2d12}
+  tbody tr.var-cat-row[data-vcat="CEMILAN"]{--vcat-bg:#fce7f3;--vcat-bd:#db2777;--vcat-tx:#831843}
+  tbody tr.var-cat-row[data-vcat="NPD"]{--vcat-bg:#f3e8ff;--vcat-bd:#9333ea;--vcat-tx:#581c87}
+  tbody tr.var-cat-row[data-vcat="LAINNYA"]{--vcat-bg:#f1f5f9;--vcat-bd:#64748b;--vcat-tx:#1e293b}
   .var-period-note{margin-bottom:12px;padding:9px 14px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:12.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .var-period-note b{color:#1e3a8a}
   td.issue.clickable-cause{cursor:pointer;transition:background .12s}
