@@ -213,7 +213,7 @@
   }
 
   var KEYS = {
-    sel: ['selisih', 'selisihKonversi', 'konversi', 'detail', 'diff', 'sysAct'],
+    sel: ['summary', 'selisih', 'selisihKonversi', 'konversi', 'detail', 'diff', 'sysAct'],
     why: ['analisa', 'rootCause', 'cause', 'penyebab', 'analysis', 'issue']
   };
   function pickKey(o, keys){
@@ -380,24 +380,27 @@
         groupedVar: true, view: groupVarByDate(res.anomaliesVar || []), note: varPeriodBanner(res.varianceMeta),
         head:['Nama Item','Selisih & Konversi','Analisa Penyebab'],
         row:function(a){
-          var c = twoCols(a, KEYS.sel, KEYS.why);
+          var selHtml = a.summary !== undefined ? a.summary : twoCols(a, KEYS.sel, KEYS.why)[0];
+          var whyHtml = a.issue !== undefined ? a.issue : twoCols(a, KEYS.sel, KEYS.why)[1];
           var refLabel = (a.sysAddr && a.actAddr) ? (a.sysAddr + ' − ' + a.actAddr) : 'Rumus';
           var btn = '<button type="button" class="cause-btn" onclick="event.stopPropagation(); openVarModal(' + a._varIdx + ')">' +
             '🔎 Detail Rumus <span class="mono">(' + esc(refLabel) + ')</span></button>';
           var catTag = a.category ? '<div class="small muted" style="font-weight:500;margin-top:2px">' + esc(a.category) + (a.sku ? ' · ' + esc(a.sku) : '') + '</div>' : '';
           return [
             '<td class="item">' + esc(a.item || a.name) + catTag + '</td>',
-            '<td>' + (c[0] || '') + '</td>',
+            '<td>' + (selHtml || '') + '</td>',
             '<td class="issue clickable-cause" onclick="openVarModal(' + a._varIdx + ')" title="Klik untuk membuka rincian rumus">' +
-              (c[1] || '') + btn +
+              (whyHtml || '') + btn +
             '</td>'
           ];
         } },
       { label:'Penyusutan', ic:'📉', c:'#dc2626', bg:'#fef2f2', rows: res.anomaliesPen || [], note: newArrivalNote(res.newArrivalsPen),
         head:['Tanggal','Nama Item','System vs Actual','Ketidaksesuaian'],
-        row:function(a){ var c = twoCols(a, KEYS.sel, ['issue']);
+        row:function(a){
+          var selHtml = a.sysAct !== undefined ? a.sysAct : twoCols(a, KEYS.sel, ['issue'])[0];
+          var whyHtml = a.issue !== undefined ? a.issue : twoCols(a, KEYS.sel, ['issue'])[1];
           return [dateCell(a.date), '<td class="item">' + esc(a.item || a.name) + '</td>',
-            '<td>' + (c[0] || '') + '</td>', issueCell(c[1])]; } },
+            '<td>' + (selHtml || '') + '</td>', issueCell(whyHtml)]; } },
       { label:'In, TITO', ic:'🚚', c:'#0891b2', bg:'#ecfeff', rows: res.anomaliesInTito || [],
         head:['Tanggal','Nama Item','Kategori','Ketidaksesuaian'],
         row:function(a){ return [dateCell(a.date), '<td class="item">' + esc(a.item) + '</td>',
