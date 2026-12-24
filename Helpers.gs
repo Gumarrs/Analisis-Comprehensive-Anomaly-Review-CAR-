@@ -158,3 +158,81 @@ function hasInTitoRecord(dayNum, cleanName, inRecords) {
   }
   return false;
 }
+
+function colLetterToIndex(letters) {
+  var s = (letters || "").toString().toUpperCase().replace(/\$/g, "");
+  var idx = 0;
+  for (var i = 0; i < s.length; i++) {
+    idx = idx * 26 + (s.charCodeAt(i) - 64);
+  }
+  return idx; // 1-based
+}
+
+function colIndexToLetter(index) {
+  var n = parseInt(index, 10);
+  if (isNaN(n) || n <= 0) return "";
+  var out = "";
+  while (n > 0) {
+    var rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function toA1Address(row1, col1) {
+  return colIndexToLetter(col1) + row1;
+}
+
+function parseSheetPeriod(fileName) {
+  var name = (fileName || "").toString();
+  var ym = name.match(/(?:19|20)\d{2}/);
+  var year = ym ? parseInt(ym[0], 10) : 0;
+  var month = (typeof parseMonthFolder_ === "function") ? parseMonthFolder_(name) : 0;
+  return { year: year, month: month };
+}
+
+function computeMaxVarianceDay(fileName, optYear, optMonth) {
+  var todayStr = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
+  var parts = todayStr.split("-");
+  var nowY = parseInt(parts[0], 10);
+  var nowM = parseInt(parts[1], 10);
+  var nowD = parseInt(parts[2], 10);
+
+  var parsed = parseSheetPeriod(fileName);
+  var sheetY = parseInt(optYear, 10) || parsed.year || 0;
+  var sheetM = parseInt(optMonth, 10) || parsed.month || 0;
+
+  var maxDay = Math.max(0, nowD - 1);
+  var mode = "current";
+
+  if (sheetY > 0 && sheetM > 0) {
+    if (sheetY > nowY || (sheetY === nowY && sheetM > nowM)) {
+      maxDay = 0;
+      mode = "future";
+    } else if (sheetY < nowY || (sheetY === nowY && sheetM < nowM)) {
+      maxDay = 31;
+      mode = "past";
+    } else {
+      maxDay = Math.max(0, nowD - 1);
+      mode = "current";
+    }
+  }
+
+  return {
+    maxDay: maxDay,
+    mode: mode,
+    todayStr: todayStr,
+    todayDay: nowD,
+    sheetYear: sheetY,
+    sheetMonth: sheetM
+  };
+}
+
+function formatNumID(num, dec) {
+  if (num === null || num === undefined || isNaN(num)) return "0";
+  var d = (dec === undefined) ? 2 : dec;
+  var n = Number(num);
+  if (Math.abs(n) < 1e-10) n = 0;
+  return n.toFixed(d);
+}
